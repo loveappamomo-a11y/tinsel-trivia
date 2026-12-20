@@ -10,7 +10,7 @@ from mathutils import Vector
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 OUT = os.path.abspath(argv[0] if argv else 'assets/characters')
 ONLY = set(argv[1:])
-SIZE = 512
+SIZE = 640
 os.makedirs(OUT, exist_ok=True)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -214,7 +214,7 @@ def on_ell(c, radii, x, z, push=0.0):
     return Vector((x, c[1] - b * math.sqrt(t) - push, z))
 
 
-def eye(p, r, iris=(0.25, 0.12, 0.05), look=(0.0, 0.0), sclera=True):
+def eye(p, r, iris=(0.25, 0.12, 0.05), look=(0.0, 0.0), sclera=True, lid=None):
     """Glossy cartoon eye whose front sits at surface point p."""
     c = Vector(p) + Vector((0, r * 0.55, 0))
     if sclera:
@@ -223,6 +223,8 @@ def eye(p, r, iris=(0.25, 0.12, 0.05), look=(0.0, 0.0), sclera=True):
         sph(f, r * 0.66, iris_mat(iris), scale=(1, 0.45, 1.05))
         sph(f + Vector((0, -r * 0.12, 0)), r * 0.38, BLACK, scale=(1, 0.4, 1.05))
         hl = f + Vector((-r * 0.22, -r * 0.3, r * 0.24))
+        if lid is not None:
+            half_sph(c + Vector((0, r * 0.05, r * 0.82)), r * 1.06, lid, keep='upper', rot=(D(-6), 0, 0))
     else:
         sph(c, r, BLACK, scale=(1, 0.8, 1.15))
         hl = c + Vector((-r * 0.35, -r * 0.82, r * 0.4))
@@ -248,6 +250,41 @@ def arc(c, w, depth, z0, radii, n=7, curve=1.0):
         pts.append(tuple(on_ell(c, radii, x, z, 0.02)))
     return pts
 
+def add_fur(o, length, m=None, count=1500, children=25, rough=0.04, clump=0.25, thick=0.009, down=0.0, rand=0.15):
+    """Particle-hair fur on a mesh object (rendered by EEVEE)."""
+    if m is not None and m.name not in [x.name for x in o.data.materials if x]:
+        o.data.materials.append(m)
+    md = o.modifiers.new('fur', 'PARTICLE_SYSTEM')
+    ps = md.particle_system.settings
+    ps.type = 'HAIR'
+    ps.count = count
+    ps.hair_length = length
+    ps.child_type = 'INTERPOLATED'
+    ps.rendered_child_count = children
+    ps.roughness_1 = rough
+    ps.roughness_2 = rough * 1.5
+    ps.roughness_endpoint = rough
+    ps.clump_factor = clump
+    ps.root_radius = 1.0
+    ps.tip_radius = 0.0
+    ps.radius_scale = thick
+    ps.render_step = 5
+    ps.kink = 'CURL' if False else 'NO'
+    ps.use_close_tip = False if hasattr(ps, 'use_close_tip') else None
+    if m is not None:
+        try:
+            ps.material = [x.name for x in o.data.materials].index(m.name) + 1
+        except Exception:
+            pass
+    return o
+
+
+def arm(sh, el, hand, m, hand_m, r=0.2, hr=0.24, thumb=None, hand_scale=(1, 0.8, 1.05)):
+    tube([sh, el, hand], m, radius=r, radii=[1.0, 0.9, 0.8])
+    sph(hand, hr, hand_m, scale=hand_scale)
+    if thumb:
+        sph(Vector(hand) + Vector(thumb), hr * 0.3, hand_m, scale=(1, 1, 2.3))
+
 # ---------------------------------------------------------------- per-character builders
 CHARS = {}
 
@@ -259,9 +296,9 @@ def character(cid, dist=7.4, tz=1.3, tx=0.0):
 
 
 def santa_hat(base, R, tilt, pts, radii, pom, trim=FUR_WHITE):
-    tor(base, R, R * 0.27, trim, rot=tilt, disp=0.06, dsize=0.12, sub=1)
+    add_fur(tor(base, R, R * 0.27, trim, rot=tilt, sub=1), 0.08, trim, count=3000, rand=0.4)
     tube(pts, RED, radius=1.0, radii=radii)
-    sph(pom, 0.27, FUR_WHITE, disp=0.08, dsize=0.08, sub=1)
+    add_fur(sph(pom, 0.27, FUR_WHITE), 0.1, FUR_WHITE, count=900, rand=0.6)
 
 
 @character('santa', dist=6.3, tz=1.5)
@@ -275,14 +312,17 @@ def build_santa():
     for x, y, z, r in [(0, -0.6, 0.3, 0.5), (-0.42, -0.5, 0.5, 0.5), (0.42, -0.5, 0.5, 0.5), (-0.75, -0.3, 0.8, 0.42),
                        (0.75, -0.3, 0.8, 0.42), (-0.93, -0.1, 1.12, 0.3), (0.93, -0.1, 1.12, 0.3), (-0.22, -0.55, 0.05, 0.42),
                        (0.22, -0.55, 0.05, 0.42), (0, -0.4, -0.2, 0.4)]:
-        sph((x, y, z), r, beard, sub=1, disp=0.09, dsize=0.12)
+        add_fur(sph((x, y, z), r, beard, sub=1, disp=0.05, dsize=0.12), 0.16, beard, count=900, down=0.6, clump=0.35)
     for s in (-1, 1):
-        sph((s * 0.27, -0.97, 0.99), 0.3, beard, scale=(1.25, 0.55, 0.6), rot=(0, D(-22 * s), 0), sub=1, disp=0.05, dsize=0.08)
-        sph((s * 0.37, -0.83, 1.8), 0.18, beard, scale=(1.4, 0.5, 0.4), rot=(0, D(-12 * s), 0), sub=1, disp=0.04, dsize=0.08)
-        eye(on_ell(hc, R, s * 0.34, 1.46), 0.19, iris=(0.12, 0.35, 0.75))
+        sph((s * 0.27, -0.97, 0.99), 0.3, beard, scale=(1.25, 0.55, 0.6), rot=(0, D(-22 * s), 0), sub=1, disp=0.04, dsize=0.08)
+        sph((s * 0.37, -0.86, 1.84), 0.17, beard, scale=(1.4, 0.5, 0.38), rot=(0, D(-12 * s), 0), sub=1, disp=0.03, dsize=0.08)
+        eye(on_ell(hc, R, s * 0.34, 1.46), 0.2, iris=(0.12, 0.35, 0.75), lid=SKIN)
         sph(on_ell(hc, R, s * 0.56, 1.13, -0.02), 0.2, CHEEK, scale=(1, 0.35, 0.75))
     sph((0, -1.06, 1.2), 0.2, ROSY)
-    open_mouth((0, -0.93, 0.84), 0.18, scale=(1.3, 0.6, 1.0))
+    open_mouth((0, -0.93, 0.84), 0.21, scale=(1.35, 0.6, 1.0))
+    glove = mat('glove', (0.015, 0.012, 0.012), 0.25, coat=0.6)
+    arm((1.2, 0.1, -0.35), (1.65, -0.25, -0.1), (1.55, -0.75, 0.55), RED, glove, r=0.28, hr=0.3, thumb=(0.02, -0.1, 0.3), hand_scale=(1, 0.85, 0.85))
+    add_fur(tor((1.58, -0.6, 0.35), 0.27, 0.1, FUR_WHITE, rot=(D(37), 0, 0)), 0.06, FUR_WHITE, count=500, rand=0.4)
     santa_hat((0, 0.02, 1.95), 0.92, (D(-12), 0, 0),
               [(0, 0.05, 1.95), (0, 0.15, 2.55), (0.45, 0.25, 3.0), (1.0, 0.3, 2.95), (1.35, 0.3, 2.55)],
               [0.9, 0.72, 0.45, 0.22, 0.1], (1.4, 0.3, 2.45))
@@ -303,19 +343,20 @@ def build_elf():
         th = D(63 * s)
         d = Vector((math.sin(th), 0, math.cos(th)))
         cone(Vector((s * 0.85, 0.05, 1.25)) + d * 0.35, 0.24, 0.0, 0.75, SKIN_LIGHT, rot=(0, th, 0), scale=(1, 0.45, 1))
-        eye(on_ell(hc, R, s * 0.33, 1.3), 0.2, iris=(0.28, 0.14, 0.04))
+        eye(on_ell(hc, R, s * 0.33, 1.3), 0.21, iris=(0.28, 0.14, 0.04), lid=SKIN_LIGHT)
         sph(on_ell(hc, R, s * 0.55, 1.0, -0.02), 0.19, CHEEK, scale=(1, 0.35, 0.75))
         for fx, fz in ((0.48, 1.08), (0.6, 1.12), (0.53, 0.98)):
             sph(on_ell(hc, R, s * fx, fz, 0.0), 0.022, BROWN_HAIR)
         tube([tuple(on_ell(hc, R, s * x, z, 0.03)) for x, z in ((0.18, 1.6), (0.33, 1.66), (0.48, 1.62))], BROWN_HAIR, 0.035)
     for x, y, z, r in [(0, -0.62, 1.82, 0.3), (-0.42, -0.5, 1.8, 0.3), (0.42, -0.5, 1.8, 0.3), (-0.75, -0.25, 1.62, 0.27), (0.75, -0.25, 1.62, 0.27)]:
-        sph((x, y, z), r, BROWN_HAIR, scale=(1, 0.8, 0.85))
+        add_fur(sph((x, y, z), r, BROWN_HAIR, scale=(1, 0.8, 0.85)), 0.09, BROWN_HAIR, count=450, clump=0.55, down=0.3)
     sph((0, -0.98, 1.08), 0.13, SKIN_LIGHT)
     open_mouth((0, -0.86, 0.86), 0.28, scale=(1.25, 0.5, 0.8))
     tor((0, 0.02, 1.85), 0.86, 0.17, RED, rot=(D(-14), 0, 0))
     tube([(0, 0.05, 1.88), (-0.1, 0.15, 2.5), (-0.5, 0.2, 3.0), (-1.05, 0.2, 3.05), (-1.4, 0.2, 2.75)], GREEN, 1.0,
          [0.86, 0.6, 0.32, 0.15, 0.07])
     sph((-1.45, 0.2, 2.62), 0.17, GOLD)
+    arm((0.9, 0.15, -0.3), (1.45, 0.0, 0.1), (1.55, -0.35, 0.95), GREEN, SKIN_LIGHT, r=0.22, hr=0.23, thumb=(-0.2, -0.05, 0.05), hand_scale=(1, 0.5, 1.15))
 
 
 @character('rudolph', dist=6.6, tz=1.6)
@@ -339,10 +380,10 @@ def build_rudolph():
     sph(hc, 1.0, brown, scale=R)
     sph((0, -0.65, 0.95), 0.55, tan, scale=(1.05, 0.8, 0.75))
     for s in (-1, 1):
-        eye(on_ell(hc, R, s * 0.36, 1.48), 0.19, iris=(0.3, 0.14, 0.04))
+        eye(on_ell(hc, R, s * 0.36, 1.48), 0.21, iris=(0.3, 0.14, 0.04), lid=brown)
         tube([tuple(on_ell(hc, R, s * x, z, 0.03)) for x, z in ((0.2, 1.76), (0.36, 1.82), (0.52, 1.76))], mat('deer_dark', (0.12, 0.05, 0.02), 0.5), 0.035)
         sph(on_ell(hc, R, s * 0.62, 1.12, -0.02), 0.17, CHEEK, scale=(1, 0.35, 0.75))
-    sph((0, -0.15, 2.18), 0.25, brown, sub=1, disp=0.06, dsize=0.08)
+    add_fur(sph((0, -0.15, 2.18), 0.25, brown), 0.13, brown, count=500, clump=0.5)
     sph((0, -1.18, 1.1), 0.27, nose)
     open_mouth((0, -1.04, 0.78), 0.22, scale=(1.15, 0.55, 0.75))
     L = bpy.data.lights.new('noseglow', 'POINT')
@@ -426,14 +467,16 @@ def build_grumble():
     fur = mat('grumble_fur', (0.18, 0.45, 0.03), 0.8, sss=0.15, bump=0.7, bscale=90)
     fur_l = mat('grumble_fur_l', (0.38, 0.62, 0.08), 0.8, sss=0.15, bump=0.6, bscale=90)
     dark = mat('grumble_dark', (0.03, 0.1, 0.01), 0.5)
-    sph((0, 0.2, -0.9), 0.9, fur, scale=(1.35, 1.0, 1.3), sub=1, disp=0.08, dsize=0.06)
+    add_fur(sph((0, 0.2, -0.9), 0.9, fur, scale=(1.35, 1.0, 1.3), sub=1), 0.11, fur, count=3500, rand=0.35, clump=0.3)
+    for sx, cz, rz in ((-1, -0.32, 22), (1, -0.15, -22)):
+        add_fur(sph((sx * 0.22, -0.88 - 0.05 * sx, cz), 0.27, fur, scale=(2.7, 1, 1), rot=(0, 0, D(rz))), 0.08, fur, count=1500, rand=0.35)
     tor((0, 0.03, 0.3), 0.62, 0.2, RED)
     for i in range(6):
         x = -0.55 + i * 0.22
         cyl((x, -0.82, 0.3), 0.04, 0.42, WHITE_EYE, rot=(D(10), D(20), 0))
     hc, R = (0, 0, 1.25), (0.9, 0.85, 1.05)
-    sph(hc, 1.0, fur, scale=R, sub=1, disp=0.07, dsize=0.06)
-    sph((0, -0.52, 0.95), 0.52, fur_l, scale=(1.2, 0.7, 0.7), sub=1, disp=0.04, dsize=0.06)
+    add_fur(sph(hc, 1.0, fur, scale=R, sub=1), 0.07, fur, count=4000, rand=0.35, clump=0.3)
+    add_fur(sph((0, -0.52, 0.95), 0.52, fur_l, scale=(1.2, 0.7, 0.7)), 0.035, fur_l, count=1500, rand=0.3)
     for s in (-1, 1):
         cone((s * 0.88, 0.05, 1.55), 0.18, 0, 0.5, fur, rot=(0, D(70 * s), 0), scale=(1, 0.4, 1), sub=1, disp=0.04, dsize=0.06)
         p = on_ell(hc, R, s * 0.32, 1.42)
@@ -476,8 +519,8 @@ def build_penguin():
     sph((0, -0.93, 1.0), 0.19, beak, scale=(1.1, 0.95, 0.35))
     sph((0, -0.92, 1.06), 0.15, MOUTH, scale=(1.2, 0.8, 0.3))
     half_sph((0, 0.0, 1.72), 0.92, knit, scale=(1.04, 1.04, 0.9), keep='upper', rot=(D(-8), 0, 0))
-    tor((0, 0.0, 1.76), 0.9, 0.17, FUR_WHITE, rot=(D(-8), 0, 0), disp=0.04, dsize=0.08, sub=1)
-    sph((0, 0.12, 2.58), 0.26, FUR_WHITE, sub=1, disp=0.08, dsize=0.08)
+    add_fur(tor((0, 0.0, 1.76), 0.9, 0.17, FUR_WHITE, rot=(D(-8), 0, 0)), 0.06, FUR_WHITE, count=2500, rand=0.4)
+    add_fur(sph((0, 0.12, 2.58), 0.26, FUR_WHITE), 0.11, FUR_WHITE, count=900, rand=0.6)
     tor((0, 0.05, 0.45), 0.74, 0.2, gknit)
     box((-0.38, -0.78, -0.02), (0.3, 0.12, 0.8), gknit, bevel=0.05, rot=(0, D(-12), 0))
 
@@ -487,21 +530,22 @@ def build_polarbear():
     bear = mat('bear_fur', (0.9, 0.88, 0.82), 0.85, sss=0.25, bump=0.6, bscale=70)
     muzzle = mat('bear_muzzle', (0.97, 0.95, 0.9), 0.75, sss=0.25, bump=0.3, bscale=70)
     pink = mat('pink_inner', (0.95, 0.5, 0.5), 0.5, sss=0.3)
-    sph((0, 0.15, -0.9), 1.0, bear, scale=(1.45, 1.0, 1.3), sub=1, disp=0.03, dsize=0.05)
-    sph((1.35, -0.2, 0.4), 0.34, bear, scale=(1, 0.8, 1.15), sub=1, disp=0.02, dsize=0.05)
+    add_fur(sph((0, 0.15, -0.9), 1.0, bear, scale=(1.45, 1.0, 1.3), sub=1), 0.07, bear, count=4000, rand=0.3)
+    add_fur(sph((1.15, -0.05, -0.15), 0.33, bear, scale=(1, 1, 1.8), rot=(0, D(-25), 0)), 0.06, bear, count=1200, rand=0.3)
+    add_fur(sph((1.35, -0.2, 0.4), 0.34, bear, scale=(1, 0.8, 1.15)), 0.05, bear, count=800, rand=0.3)
     for dx, dz, r in ((0, 0.32, 0.12), (-0.12, 0.48, 0.06), (0.03, 0.52, 0.06), (0.16, 0.45, 0.06)):
         sph((1.35 + dx, -0.47, dz), r, pink, scale=(1, 0.4, 1))
     tor((0, 0.05, 0.3), 0.72, 0.22, RED)
     box((0.4, -0.78, -0.12), (0.32, 0.12, 0.8), RED, bevel=0.05, rot=(0, D(12), 0))
     hc, R = (0, 0, 1.25), (1.05, 0.95, 0.95)
     for s in (-1, 1):
-        sph((s * 0.75, 0.05, 2.0), 0.3, bear, scale=(1, 0.6, 1))
+        add_fur(sph((s * 0.75, 0.05, 2.0), 0.3, bear, scale=(1, 0.6, 1)), 0.04, bear, count=500)
         sph((s * 0.75, -0.1, 2.0), 0.17, pink, scale=(1, 0.4, 1))
-    sph(hc, 1.0, bear, scale=R, sub=1, disp=0.025, dsize=0.05)
+    add_fur(sph(hc, 1.0, bear, scale=R, sub=1), 0.045, bear, count=4500, rand=0.3)
     sph((0, -0.7, 0.98), 0.48, muzzle, scale=(1.15, 0.75, 0.8))
     sph((0, -1.1, 1.12), 0.2, BLACK, scale=(1.35, 0.8, 0.9))
     for s in (-1, 1):
-        eye(on_ell(hc, R, s * 0.4, 1.47), 0.17, sclera=False)
+        eye(on_ell(hc, R, s * 0.38, 1.47, 0.05), 0.17, iris=(0.12, 0.07, 0.04))
         tube([tuple(on_ell(hc, R, s * x, z, 0.03)) for x, z in ((0.28, 1.68), (0.42, 1.73), (0.56, 1.68))], mat('bear_brow', (0.55, 0.5, 0.45), 0.6), 0.03)
         sph(on_ell(hc, R, s * 0.66, 1.1, -0.02), 0.17, CHEEK, scale=(1, 0.35, 0.75))
     open_mouth((0, -1.04, 0.8), 0.22, scale=(1.15, 0.55, 0.8))
@@ -518,7 +562,7 @@ def build_tree():
     cyl((0, 0, -1.1), 0.22, 0.4, trunk)
     tiers = [((0, 0, -0.25), 1.6, 1.6), ((0, 0, 0.85), 1.25, 1.35), ((0, 0, 1.85), 0.9, 1.25)]
     for c, r1, d in tiers:
-        cone(c, r1, 0.0, d, needle, sub=2, disp=0.1, dsize=0.08, verts=48)
+        add_fur(cone(c, r1, 0.0, d, needle, sub=2, disp=0.1, dsize=0.08, verts=48), 0.13, needle, count=3500, children=10, down=0.6, clump=0.15, thick=0.012, rand=0.25)
 
     def tier_r(z):
         best = 0
@@ -533,20 +577,20 @@ def build_tree():
         return Vector((r * math.sin(a), -r * math.cos(a), z))
 
     for s in (-1, 1):
-        eye(on_tree(s * 0.33, 0.6, -0.12), 0.17, iris=(0.3, 0.14, 0.04))
-        sph(on_tree(s * 0.62, 0.32, 0.0), 0.15, CHEEK, scale=(1, 0.5, 0.75))
-    open_mouth(on_tree(0, 0.3, -0.1), 0.24, scale=(1.25, 0.6, 0.8))
+        eye(on_tree(s * 0.33, 0.6, 0.06), 0.19, iris=(0.3, 0.14, 0.04))
+        sph(on_tree(s * 0.62, 0.32, 0.09), 0.15, CHEEK, scale=(1, 0.5, 0.75))
+    open_mouth(on_tree(0, 0.3, 0.07), 0.26, scale=(1.3, 0.7, 0.9))
     cols = [RED_GLOSS, GOLD, mat('orn_blue', (0.05, 0.25, 0.9), 0.15, metal=0.7), mat('orn_purple', (0.5, 0.1, 0.7), 0.15, metal=0.7)]
     spots = [(-0.9, -0.55), (0.75, -0.75), (0.15, -0.85), (-0.35, -0.2), (1.0, -0.2), (-1.0, 0.65), (0.9, 0.7), (0.5, 1.5), (-0.55, 1.6), (0.0, 2.05), (-1.2, -0.85), (1.25, -0.6)]
     for i, (a, z) in enumerate(spots):
-        sph(on_tree(a, z, 0.05), 0.12, cols[i % 4])
+        sph(on_tree(a, z, 0.14), 0.13, cols[i % 4])
     lcols = [(1, 0.8, 0.3), (1, 0.2, 0.2), (0.3, 0.6, 1), (0.3, 1, 0.4)]
     for i in range(26):
         a = -1.3 + (i % 13) * 0.21
         z = -0.85 + (i // 13) * 1.45 + 0.6 * ((i % 13) / 13)
         c = lcols[i % 4]
-        sph(on_tree(a, z, 0.06), 0.045, mat('bulb%d' % (i % 4), c, 0.3, emit=c, estr=8))
-    garl = [tuple(on_tree(-1.4 + i * 0.25, 1.05 + 0.25 * i / 11, 0.05)) for i in range(12)]
+        sph(on_tree(a, z, 0.15), 0.05, mat('bulb%d' % (i % 4), c, 0.3, emit=c, estr=8))
+    garl = [tuple(on_tree(-1.4 + i * 0.25, 1.05 + 0.25 * i / 11, 0.14)) for i in range(12)]
     tube(garl, GOLD, 0.03)
     star((0, -0.05, 2.62), 0.38, 0.16, 0.12, starm)
     L = bpy.data.lights.new('starglow', 'POINT')
@@ -576,22 +620,22 @@ def build_nutcracker():
     box((0, 0, 1.2), (1.5, 1.3, 1.45), paint, bevel=0.38)
     for s in (-1, 1):
         for z in (1.45, 1.1, 0.75):
-            sph((s * 0.82, 0.12, z), 0.24, hair, sub=1, disp=0.05, dsize=0.06)
-        eye((s * 0.3, -0.8, 1.4), 0.15, iris=(0.1, 0.3, 0.7))
+            add_fur(sph((s * 0.82, 0.12, z), 0.24, hair), 0.1, hair, count=500, down=0.5, clump=0.4)
+        eye((s * 0.3, -0.8, 1.4), 0.16, iris=(0.1, 0.3, 0.7), lid=paint)
         tube([(s * 0.14, -0.7, 1.64), (s * 0.3, -0.72, 1.7), (s * 0.48, -0.69, 1.65)], BLACK, 0.045)
         sph((s * 0.52, -0.65, 1.05), 0.12, RED_GLOSS, scale=(1, 0.2, 1))
-        sph((s * 0.22, -0.74, 0.99), 0.22, hair, scale=(1.3, 0.5, 0.5), rot=(0, D(-18 * s), 0), sub=1, disp=0.03, dsize=0.06)
+        add_fur(sph((s * 0.22, -0.74, 0.99), 0.22, hair, scale=(1.3, 0.5, 0.5), rot=(0, D(-18 * s), 0)), 0.07, hair, count=400, down=0.3, clump=0.4)
     sph((0, -0.78, 1.18), 0.15, paint, scale=(0.9, 1, 1.1))
     box((0, -0.62, 0.68), (0.72, 0.1, 0.32), MOUTH, bevel=0.04)
     for i in range(5):
         box((-0.24 + i * 0.12, -0.67, 0.75), (0.1, 0.06, 0.14), TEETH, bevel=0.015)
-    sph((0, -0.4, 0.42), 0.3, hair, scale=(1.3, 0.8, 0.8), sub=1, disp=0.04, dsize=0.06)
+    add_fur(sph((0, -0.4, 0.42), 0.3, hair, scale=(1.3, 0.8, 0.8)), 0.12, hair, count=600, down=0.7, clump=0.4)
     cyl((0, 0, 2.45), 0.8, 1.35, shako, scale=(1, 0.95, 1))
     cyl((0, 0, 3.12), 0.82, 0.08, GOLD, scale=(1, 0.95, 1))
     cyl((0, 0, 1.87), 0.84, 0.16, GOLD, scale=(1, 0.95, 1))
     box((0, -0.62, 1.84), (1.1, 0.4, 0.06), shako, bevel=0.02, rot=(D(-15), 0, 0))
     star((0, -0.8, 2.45), 0.3, 0.13, 0.08, GOLD)
-    sph((0, 0, 3.35), 0.24, RED, scale=(1, 1, 1.4), sub=1, disp=0.05, dsize=0.06)
+    add_fur(sph((0, 0, 3.35), 0.24, RED, scale=(1, 1, 1.4)), 0.12, RED, count=700, rand=0.6)
 
 # ---------------------------------------------------------------- scene setup
 
@@ -662,6 +706,12 @@ for cid, (fn, dist, tz, tx) in CHARS.items():
     layer = bpy.context.view_layer.layer_collection.children[cid]
     bpy.context.view_layer.active_layer_collection = layer
     fn()
+    piv = bpy.data.objects.new(cid + '_pivot', None)
+    col.objects.link(piv)
+    for o in list(col.objects):
+        if o is not piv and o.parent is None:
+            o.parent = piv
+    piv.rotation_euler = (0, 0, D(-12))
     cols[cid] = (col, dist, tz, tx)
 
 for cid, (col, dist, tz, tx) in cols.items():

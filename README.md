@@ -11,7 +11,9 @@ A multiplayer Christmas trivia party game. Host it on the TV, and everyone plays
 - **Solo demo** against three computer-controlled elves.
 - **Quiz editor (no coding needed):** create quizzes from scratch, add/edit/delete/reorder/duplicate questions, use 2–4 answers, mark one or more correct answers, set custom timers (5–240 s), set points (none, half, standard, double or custom), add images (upload, drag & drop or a link), choose difficulty, create and rename categories, and import or export quizzes. Everything saves automatically in the browser.
 - **Preview** shows exactly what the TV and a phone will display. You can tap answers on the preview phone, and there's a **Play test** button.
-- Built-in "Christmas Classics" quiz with 36 questions: funny, movies, music, traditions, food and family, across easy, medium and hard.
+- Two built-in quizzes (109 questions, easy to hard):
+  - **Party Trivia Mix**: funny real facts, general knowledge, sports, games & TV, food and a few Christmas questions.
+  - **Movies & Music Mania**: Marvel, blockbusters and animated hits from 2000 to 2026, plus Drake, Taylor Swift, Justin Bieber and pop hits.
 
 ## How to play
 1. Open the site on the TV or laptop and choose **Host a Game**. Pick a quiz and options, then **Open Game Lobby**.
@@ -31,7 +33,7 @@ The host's browser is the game server. Phones connect directly to it over WebRTC
 Push this folder to a GitHub repository, then go to **Settings → Pages → Deploy from branch → `main` / root**. The site appears at `https://<user>.github.io/<repo>/`.
 
 ## Characters
-The characters are modeled and rendered in Blender (EEVEE) by `tools/build_characters.py`:
+The characters are modeled and rendered in Blender (EEVEE, with particle-hair fur) by `tools/build_characters.py`:
 ```
 blender -b --factory-startup -P tools/build_characters.py -- assets/characters
 ```
