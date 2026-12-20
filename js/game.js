@@ -4,16 +4,28 @@ const READY_MS = 3200;
 
 function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
-/** Turn a quiz + host settings into the playable question list. */
-function buildRound(quiz, s) {
+/** Turn a quiz + host settings into the playable question list.
+ *  Questions are always in a fresh random order with shuffled answers, and questions not played
+ *  recently on this device come first, so nothing repeats until the whole pool has been used.
+ *  Pass commit=true when a game actually starts, to remember what was played. */
+function buildRound(quiz, s, commit = false) {
   let list = quiz.questions.filter(x => Store.validateQuestion(x).length === 0);
   if (s.difficulty && s.difficulty !== 'all') list = list.filter(x => x.difficulty === s.difficulty);
   if (s.categories && s.categories.length) list = list.filter(x => s.categories.includes(x.category));
-  if (s.shuffleQ) list = shuffle(list);
-  if (s.count && s.count > 0) list = list.slice(0, s.count);
+  const key = 'tt_seen_' + quiz.id;
+  let seen; try { seen = new Set(JSON.parse(localStorage.getItem(key)) || []); } catch { seen = new Set(); }
+  const fresh = shuffle(list.filter(x => !seen.has(x.text))), old = shuffle(list.filter(x => seen.has(x.text)));
+  list = [...fresh, ...old];
+  const n = s.count && s.count > 0 ? Math.min(s.count, list.length) : list.length;
+  list = list.slice(0, n);
+  if (commit) {
+    const played = list.map(x => x.text);
+    const next = fresh.length <= n ? played : [...seen, ...played];
+    try { localStorage.setItem(key, JSON.stringify(next)); } catch { }
+  }
   return list.map(x => {
     let answers = x.answers.map((text, i) => ({ text, ok: x.correct.includes(i) }));
-    if (s.shuffleA) answers = shuffle(answers);
+    answers = shuffle(answers);
     return { ...x, answers: answers.map(a => a.text), correct: answers.map((a, i) => a.ok ? i : -1).filter(i => i >= 0) };
   });
 }

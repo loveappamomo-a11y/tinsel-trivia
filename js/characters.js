@@ -12,7 +12,7 @@ const CHARACTERS = [
   { id: 'baby',        name: 'Baby Bean',  color: '#d9437a', glow: 'rgba(255,110,170,.6)', bio: 'Tiny, adorable and secretly the champion' },
 ];
 const CHAR_BY_ID = Object.fromEntries(CHARACTERS.map(c => [c.id, c]));
-function charImg(id) { return `assets/characters/${CHAR_BY_ID[id] ? id : 'santa'}.webp?v=4`; }
+function charImg(id) { return `assets/characters/${CHAR_BY_ID[id] ? id : 'santa'}.webp?v=5`; }
 function charOf(id) { return CHAR_BY_ID[id] || CHARACTERS[0]; }
 function avatarHTML(id, extra = '') {
   const c = charOf(id);

@@ -205,8 +205,7 @@ function HostSetup(mode = 'multi', quizId) {
         <div><div class="field" style="margin-bottom:6px;color:#ffe7b8">Categories</div><div class="row" id="catChips" style="gap:8px"></div></div>
         <label class="field">Number of questions
           <select class="input" id="count">${[5, 10, 15, 20, 30, 0].map(n => `<option value="${n}">${n ? n + ' questions' : 'All matching questions'}</option>`).join('')}</select></label>
-        <label class="check"><input type="checkbox" id="shQ"> Shuffle question order</label>
-        <label class="check"><input type="checkbox" id="shA"> Shuffle answer order</label>
+        <p class="muted tiny" style="margin:0">🎲 Questions and answers are shuffled every game, and questions won't repeat until you've played them all.</p>
         <label class="check"><input type="checkbox" id="auto"> Auto-advance (no clicking between rounds)</label>
         <div class="muted" id="matchInfo"></div>
       </div>
@@ -248,11 +247,9 @@ function HostSetup(mode = 'multi', quizId) {
   }
   drawQuizzes(); drawCats();
   $('#count', root).value = String(st.count);
-  $('#shQ', root).checked = st.shuffleQ; $('#shA', root).checked = st.shuffleA; $('#auto', root).checked = st.autoAdvance;
+  $('#auto', root).checked = st.autoAdvance;
   $$('#diffSeg button', root).forEach(b => b.onclick = () => { st.difficulty = b.dataset.d; info(); });
   $('#count', root).onchange = e => { st.count = +e.target.value; info(); };
-  $('#shQ', root).onchange = e => st.shuffleQ = e.target.checked;
-  $('#shA', root).onchange = e => st.shuffleA = e.target.checked;
   $('#auto', root).onchange = e => st.autoAdvance = e.target.checked;
   $('#toEditor', root).onclick = () => go(() => Editor.list());
   $('#back', root).onclick = () => go(Home);
@@ -279,7 +276,7 @@ function startHost(settings, mode, me) {
   const quiz = Store.get(settings.quizId);
   const H = { mode, settings, quiz, pin: null, net: null, stage: null, lastPhase: null };
   const solo = mode === 'solo';
-  H.game = new HostGame(buildRound(quiz, settings), { ...settings, title: quiz.title }, {
+  H.game = new HostGame(buildRound(quiz, settings, true), { ...settings, title: quiz.title }, {
     render: reason => renderHost(H, reason),
     sendTo: (key, msg) => { if (!solo) H.net && H.net.sendTo(key, msg); },
     broadcast: msg => { if (!solo) H.net && H.net.broadcast(msg); },
@@ -392,7 +389,7 @@ function renderHost(H, reason) {
       <div class="row center"><button class="btn big" id="again">Play Again</button><button class="btn wood" id="newg">New Game</button><button class="btn ghost" id="home">Home</button></div></div>`);
     FX.confetti();
     $('#again', root).onclick = () => {
-      g.questions = buildRound(H.quiz, H.settings);
+      g.questions = buildRound(H.quiz, H.settings, true);
       if (solo) { g.start(); } else g.playAgain();
     };
     $('#newg', root).onclick = () => { leaveSessions(false); HostSetup(H.mode, H.settings.quizId); };
