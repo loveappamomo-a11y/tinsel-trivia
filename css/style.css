@@ -200,7 +200,7 @@ textarea.input { resize: vertical; min-height: 80px; }
 .home-center { display: flex; flex-direction: column; align-items: center; gap: 22px; }
 .home-menu { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 380px; }
 .home-menu .btn { width: 100%; }
-.how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; }
+.how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; max-width: 560px; }
 .how div { background: rgba(0,0,0,.35); border: 1px solid rgba(246,198,91,.25); border-radius: 14px; padding: 10px; font-size: 13px; line-height: 1.3; }
 .how b { display: block; color: var(--gold); font-size: 22px; }
 
