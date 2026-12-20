@@ -5,14 +5,14 @@ const CHARACTERS = [
   { id: 'rudolph',     name: 'Rudolph',    color: '#e3a11c', glow: 'rgba(255,200,80,.6)',  bio: 'Lights the way with a glowing nose' },
   { id: 'snowman',     name: 'Flurry',     color: '#2c78db', glow: 'rgba(90,170,255,.6)',  bio: 'Cool, calm and a little bit melty' },
   { id: 'gingerbread', name: 'Snap',       color: '#24a04c', glow: 'rgba(90,255,130,.55)', bio: 'Fresh from the oven and full of sass' },
-  { id: 'grumble',     name: 'Grumbles',   color: '#2a63c9', glow: 'rgba(90,150,255,.6)',  bio: 'Grumpy green fuzzball with a soft heart' },
-  { id: 'penguin',     name: 'Waddles',    color: '#e09a1a', glow: 'rgba(255,200,80,.6)',  bio: 'Slides into every answer' },
-  { id: 'polarbear',   name: 'Bjorn',      color: '#1f9a45', glow: 'rgba(90,255,130,.55)', bio: 'Big, fluffy and loves a hug' },
+  { id: 'fishqueen',   name: 'Fish Queen', color: '#2a63c9', glow: 'rgba(90,150,255,.6)',  bio: 'Reels in the right answer every time' },
+  { id: 'shades',      name: 'Shades',     color: '#e09a1a', glow: 'rgba(255,200,80,.6)',  bio: 'Too cool to get one wrong' },
+  { id: 'shaka',       name: 'Shaka Bro',  color: '#1f9a45', glow: 'rgba(90,255,130,.55)', bio: 'Hang loose, answer fast' },
   { id: 'tree',        name: 'Sprucy',     color: '#c9202e', glow: 'rgba(255,80,80,.65)',  bio: 'Sparkly evergreen show-off' },
-  { id: 'nutcracker',  name: 'Major Nutty', color: '#1c8a42', glow: 'rgba(90,255,130,.55)', bio: 'Disciplined, dapper, cracks every clue' },
+  { id: 'baby',        name: 'Baby Bean',  color: '#d9437a', glow: 'rgba(255,110,170,.6)', bio: 'Tiny, adorable and secretly the champion' },
 ];
 const CHAR_BY_ID = Object.fromEntries(CHARACTERS.map(c => [c.id, c]));
-function charImg(id) { return `assets/characters/${CHAR_BY_ID[id] ? id : 'santa'}.webp?v=3`; }
+function charImg(id) { return `assets/characters/${CHAR_BY_ID[id] ? id : 'santa'}.webp?v=4`; }
 function charOf(id) { return CHAR_BY_ID[id] || CHARACTERS[0]; }
 function avatarHTML(id, extra = '') {
   const c = charOf(id);

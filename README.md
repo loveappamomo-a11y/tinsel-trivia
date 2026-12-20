@@ -4,7 +4,7 @@ A multiplayer Christmas trivia party game. Host it on the TV, and everyone plays
 
 ## Features
 - **Host screen** with a game PIN and QR code. Players join on their phones with the PIN or by scanning the code.
-- **10 characters rendered in 3D** (Santa, Twinkle the elf, Rudolph, Flurry the snowman, Snap the gingerbread man, Grumbles, Waddles the penguin, Bjorn the polar bear, Sprucy the tree and Major Nutty the nutcracker). Each player picks one, and it appears in the lobby, on the leaderboard and on the podium.
+- **10 characters rendered in 3D** (Santa, Twinkle the elf, Rudolph, Flurry the snowman, Snap the gingerbread man, Sprucy the tree, plus four party guests: Fish Queen, Shades, Shaka Bro and Baby Bean). Each player picks one, and it appears in the lobby, on the leaderboard and on the podium.
 - 4 answers per question and a countdown timer (15 s by default). **Faster correct answers earn more points**, and answer streaks earn a bonus.
 - Live leaderboard between rounds, and a final **podium for the top 3** with confetti.
 - Snowfall, glowing string lights, wooden snow-capped signs, sound effects and a **Christmas music toggle** ("Jingle Bells" played by synthesizer, public domain).

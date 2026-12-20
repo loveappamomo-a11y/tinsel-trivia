@@ -232,9 +232,14 @@ def eye(p, r, iris=(0.25, 0.12, 0.05), look=(0.0, 0.0), sclera=True, lid=None):
     sph(hl + Vector((r * 0.42, 0.02, -r * 0.4)), r * 0.08, HIGHLIGHT)
 
 
-def open_mouth(loc, r, scale=(1.2, 0.55, 0.85), rot=(0, 0, 0), teeth=True, tongue=True):
+def open_mouth(loc, r, scale=(1.2, 0.55, 0.85), rot=(0, 0, 0), teeth=True, tongue=True, smile_teeth=False):
     loc = Vector(loc)
     half_sph(loc, r, MOUTH, scale=scale, rot=rot)
+    if smile_teeth:
+        half_sph(loc + Vector((0, 0, 0.005)), r * 0.97, TEETH, scale=(scale[0], scale[1] * 1.12, scale[2] * 0.42), rot=rot)
+        if tongue:
+            sph(loc + Vector((0, -r * scale[1] * 0.55, -r * scale[2] * 0.65)), r * 0.45, TONGUE, scale=(1.3, 0.6, 0.6), rot=rot)
+        return
     if teeth:
         box(loc + Vector((0, -r * scale[1] * 0.75, -r * 0.1)), (r * scale[0] * 1.3, r * 0.2, r * 0.22), TEETH, bevel=r * 0.06, rot=rot)
     if tongue:
@@ -636,6 +641,206 @@ def build_nutcracker():
     box((0, -0.62, 1.84), (1.1, 0.4, 0.06), shako, bevel=0.02, rot=(D(-15), 0, 0))
     star((0, -0.8, 2.45), 0.3, 0.13, 0.08, GOLD)
     add_fur(sph((0, 0, 3.35), 0.24, RED, scale=(1, 1, 1.4)), 0.12, RED, count=700, rand=0.6)
+
+# ---------------------------------------------------------------- the party guests (stylised likenesses)
+
+def node_mat(name, build):
+    """Material whose Base Color is driven by a small node graph: build(nodes, links) -> color socket."""
+    if name in MATS:
+        return MATS[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes.get('Principled BSDF')
+    out, rough = build(nt.nodes, nt.links)
+    nt.links.new(out, b.inputs['Base Color'])
+    b.inputs['Roughness'].default_value = rough
+    MATS[name] = m
+    return m
+
+
+def ramp_colors(ramp, stops, constant=False):
+    els = ramp.color_ramp.elements
+    if constant:
+        ramp.color_ramp.interpolation = 'CONSTANT'
+    while len(els) < len(stops):
+        els.new(0.5)
+    for el, (pos, col) in zip(els, stops):
+        el.position = pos
+        el.color = (*col, 1)
+
+
+def dots_mat(name, base, dot, scale=9.0, size=0.13, rough=0.7):
+    def build(n, l):
+        v = n.new('ShaderNodeTexVoronoi'); v.inputs['Scale'].default_value = scale
+        lt = n.new('ShaderNodeMath'); lt.operation = 'LESS_THAN'; lt.inputs[1].default_value = size
+        mix = n.new('ShaderNodeMix'); mix.data_type = 'RGBA'
+        mix.inputs['A'].default_value = (*base, 1); mix.inputs['B'].default_value = (*dot, 1)
+        l.new(v.outputs['Distance'], lt.inputs[0]); l.new(lt.outputs[0], mix.inputs['Factor'])
+        return mix.outputs['Result'], rough
+    return node_mat(name, build)
+
+
+def camo_mat():
+    def build(n, l):
+        t = n.new('ShaderNodeTexNoise'); t.inputs['Scale'].default_value = 3.5; t.inputs['Detail'].default_value = 8; t.inputs['Distortion'].default_value = 1.5
+        r = n.new('ShaderNodeValToRGB')
+        ramp_colors(r, [(0.0, (0.06, 0.07, 0.05)), (0.38, (0.2, 0.22, 0.15)), (0.5, (0.42, 0.4, 0.3)), (0.62, (0.62, 0.58, 0.46))], constant=True)
+        l.new(t.outputs['Fac'], r.inputs['Fac'])
+        return r.outputs['Color'], 0.85
+    return node_mat('camo', build)
+
+
+def balayage_mat():
+    def build(n, l):
+        g = n.new('ShaderNodeNewGeometry')
+        sep = n.new('ShaderNodeSeparateXYZ')
+        mr = n.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = -0.6; mr.inputs['From Max'].default_value = 1.9
+        r = n.new('ShaderNodeValToRGB')
+        ramp_colors(r, [(0.0, (0.72, 0.6, 0.42)), (0.55, (0.42, 0.32, 0.2)), (0.85, (0.06, 0.04, 0.03))])
+        l.new(g.outputs['Position'], sep.inputs[0]); l.new(sep.outputs['Z'], mr.inputs['Value']); l.new(mr.outputs['Result'], r.inputs['Fac'])
+        return r.outputs['Color'], 0.45
+    return node_mat('balayage', build)
+
+
+SKIN_TAN = mat('skin_tan', (0.56, 0.3, 0.17), 0.42, sss=0.35)
+SKIN_BABY = mat('skin_baby', (0.86, 0.55, 0.4), 0.45, sss=0.4)
+HAIR_BLACK = mat('hair_black', (0.012, 0.01, 0.009), 0.4, coat=0.2, bump=0.4, bscale=60)
+IRIS_DARK = (0.06, 0.03, 0.015)
+
+
+def human_head(hc, R, skin, ear=True, nose=0.085):
+    sph(hc, 1.0, skin, scale=R)
+    if ear:
+        for s in (-1, 1):
+            sph((hc[0] + s * R[0] * 0.98, hc[1] + 0.05, hc[2] - 0.05), 0.2, skin, scale=(0.45, 0.8, 1.1))
+    sph(on_ell(hc, R, 0, hc[2] - 0.1, -0.03), nose, skin, scale=(1.25, 0.8, 0.85))
+
+
+def hair_cap(hc, R, m, hairline=37, grow=1.05, fur=0.0, fur_count=2500, clump=0.3):
+    o = half_sph(Vector(hc) + Vector((0, 0.03, 0.02)), 1.0, m, scale=(R[0] * grow, R[1] * grow, R[2] * grow), keep='upper', rot=(D(-hairline), 0, 0))
+    if fur:
+        add_fur(o, fur, m, count=fur_count, clump=clump, rand=0.25)
+    return o
+
+
+def happy_eye(p, r, lid_m, squint=0.0):
+    eye(p, r, iris=IRIS_DARK)
+    if squint:
+        c = Vector(p) + Vector((0, r * 0.55, 0))
+        half_sph(c - Vector((0, r * 0.05, r * (1.0 - squint))), r * 1.06, lid_m, keep='lower', rot=(D(6), 0, 0))
+
+
+@character('baby', dist=5.4, tz=1.25)
+def build_baby():
+    onesie = dots_mat('onesie', (0.6, 0.015, 0.02), (0.95, 0.92, 0.9), scale=11, size=0.09)
+    blanket = dots_mat('blanket', (0.95, 0.62, 0.62), (0.85, 0.2, 0.3), scale=7, size=0.16, rough=0.85)
+    sph((0, 0.2, -0.95), 1.0, onesie, scale=(1.35, 1.0, 1.2))
+    hc, R = (0, 0, 1.15), (1.08, 1.0, 1.05)
+    human_head(hc, R, SKIN_BABY, nose=0.1)
+    for s in (-1, 1):  # chubby cheeks + double chin
+        sph((s * 0.45, -0.42, 0.8), 0.42, SKIN_BABY)
+    sph((0, -0.42, 0.42), 0.42, SKIN_BABY, scale=(1.3, 0.9, 0.6))
+    hair_cap(hc, R, HAIR_BLACK, hairline=40, fur=0.06, fur_count=3000, clump=0.5)
+    for i, (x, z, rz) in enumerate(((-0.35, 1.92, 30), (-0.05, 1.98, 25), (0.25, 1.95, 15), (0.55, 1.85, 5))):
+        add_fur(sph((x, -0.72 + abs(x) * 0.25, z - 0.12), 0.24, HAIR_BLACK, scale=(1.6, 0.6, 0.55), rot=(0, D(rz), 0)), 0.05, HAIR_BLACK, count=300, clump=0.6)
+    for s in (-1, 1):
+        eye(on_ell(hc, R, s * 0.4, 1.2, -0.02), 0.25, iris=IRIS_DARK, look=(-0.35, 0.05))
+        tube([tuple(on_ell(hc, R, s * x, z, 0.02)) for x, z in ((0.24, 1.52), (0.4, 1.56), (0.56, 1.52))], HAIR_BLACK, 0.022)
+        sph(on_ell(hc, R, s * 0.62, 0.9, -0.02), 0.2, CHEEK, scale=(1, 0.35, 0.75))
+    lips = mat('baby_lips', (0.85, 0.35, 0.35), 0.35, sss=0.3)
+    sph((0, -1.0, 0.68), 0.12, lips, scale=(1.5, 0.5, 0.55))
+    sph((0, -0.95, 0.6), 0.1, lips, scale=(1.2, 0.5, 0.5))
+    sph((0, -0.9, -0.5), 0.6, blanket, scale=(1.2, 0.45, 0.75), sub=1, disp=0.12, dsize=0.25)
+    for s in (-1, 1):
+        tube([(s * 1.0, 0.0, -0.3), (s * 0.9, -0.6, -0.5), (s * 0.45, -1.05, -0.35)], onesie, 0.22, [1, 0.9, 0.8])
+        sph((s * 0.4, -1.12, -0.32), 0.21, SKIN_BABY, scale=(1, 0.85, 1))
+
+
+@character('fishqueen', dist=5.8, tz=1.3)
+def build_fishqueen():
+    tank = mat('tank_rose', (0.4, 0.12, 0.16), 0.75, bump=0.2, bscale=80)
+    shirt = mat('shirt_white', (0.9, 0.9, 0.88), 0.7, bump=0.25, bscale=40)
+    hairm = balayage_mat()
+    sph((0, 0.15, -0.95), 0.9, tank, scale=(1.3, 0.9, 1.3))
+    for s in (-1, 1):
+        sph((s * 0.82, 0.1, -0.9), 0.62, shirt, scale=(0.85, 1.15, 1.6))
+        tube([(s * 0.35, -0.6, 0.15), (s * 0.5, -0.8, -0.5), (s * 0.55, -0.82, -1.3)], shirt, 0.08)
+    for s in (-1, 1):  # sunglasses hooked on the top
+        sph((s * 0.15, -0.86, -0.35), 0.13, BLACK, scale=(1, 0.3, 1.2))
+    tube([(-0.05, -0.9, -0.25), (0, -0.92, -0.22), (0.05, -0.9, -0.25)], BLACK, 0.02)
+    sph((0, 0.45, 0.4), 0.9, hairm, scale=(1.15, 0.55, 1.5))
+    hc, R = (0, 0, 1.3), (0.92, 0.92, 1.0)
+    human_head(hc, R, SKIN_TAN, ear=False)
+    hair_cap(hc, R, hairm, hairline=32, grow=1.06)
+    for s in (-1, 1):
+        tube([(s * 0.25, -0.75, 2.05), (s * 0.78, -0.45, 1.6), (s * 0.9, -0.3, 0.8), (s * 0.85, -0.35, -0.2)], hairm, 0.24, [0.6, 1, 1, 0.7])
+        tube([(s * 0.1, -0.85, 2.1), (s * 0.55, -0.72, 1.85), (s * 0.7, -0.6, 1.35)], hairm, 0.12, [0.6, 1, 0.6])
+        happy_eye(on_ell(hc, R, s * 0.33, 1.38, -0.02), 0.18, SKIN_TAN)
+        tube([tuple(on_ell(hc, R, s * x, z, 0.02)) for x, z in ((0.17, 1.66), (0.33, 1.71), (0.5, 1.68))], mat('brow_dark', (0.03, 0.02, 0.015), 0.5), 0.028)
+        sph(on_ell(hc, R, s * 0.55, 1.05, -0.02), 0.18, CHEEK, scale=(1, 0.35, 0.75))
+    open_mouth(on_ell(hc, R, 0, 0.92, -0.02) + Vector((0, 0.08, 0)), 0.28, scale=(1.4, 0.5, 0.6), smile_teeth=True)
+    arm((1.0, 0.15, -0.35), (1.4, 0.05, 0.25), (1.25, -0.35, 1.05), shirt, SKIN_TAN, r=0.22, hr=0.22)
+    fish = mat('bass', (0.18, 0.22, 0.05), 0.35, coat=0.6, bump=0.4, bscale=30)
+    belly = mat('bass_belly', (0.5, 0.46, 0.18), 0.35, coat=0.6)
+    tube([(1.25, -0.4, 0.95), (1.28, -0.45, 0.62)], mat('line', (0.8, 0.8, 0.8), 0.3), 0.012)
+    sph((1.3, -0.5, 0.0), 0.4, fish, scale=(0.75, 0.55, 1.75), rot=(0, D(-8), 0))
+    sph((1.27, -0.66, -0.05), 0.32, belly, scale=(0.7, 0.4, 1.6), rot=(0, D(-8), 0))
+    cone((1.4, -0.5, -0.82), 0.3, 0.02, 0.45, fish, rot=(D(180), 0, 0), scale=(0.25, 1, 1))
+    sph((1.25, -0.72, 0.45), 0.07, BLACK)
+    cone((1.52, -0.42, 0.05), 0.35, 0.02, 0.3, fish, rot=(0, D(90), 0), scale=(1, 0.2, 1.6))
+    tube([(1.22, -0.68, 0.3), (1.25, -0.72, -0.2), (1.32, -0.62, -0.6)], mat('bass_stripe', (0.04, 0.05, 0.01), 0.4), 0.035)
+    sph((1.27, -0.6, 0.62), 0.14, MOUTH, scale=(1, 0.6, 0.5))
+
+
+@character('shades', dist=5.8, tz=1.1)
+def build_shades():
+    tee = mat('tee_black', (0.018, 0.018, 0.02), 0.75, bump=0.25, bscale=80)
+    lens = mat('lens', (0.01, 0.012, 0.015), 0.04, coat=1)
+    frame = mat('frame_clear', (0.45, 0.46, 0.5), 0.15, metal=0.5, coat=0.8)
+    sph((0, 0.15, -0.95), 1.0, tee, scale=(1.45, 1.0, 1.3))
+    for s in (-1, 1):
+        sph((s * 1.05, 0.12, -0.3), 0.42, tee, scale=(1, 1, 1.25))
+    for sx, cz, rz in ((-1, -0.4, 18), (1, -0.22, -18)):
+        sph((sx * 0.2, -0.95 - 0.05 * sx, cz), 0.27, SKIN_TAN, scale=(2.9, 1, 1), rot=(0, 0, D(rz)))
+    hc, R = (0, 0, 1.35), (0.9, 0.92, 1.0)
+    human_head(hc, R, SKIN_TAN)
+    hair_cap(hc, R, HAIR_BLACK, hairline=28, grow=1.05, fur=0.05, fur_count=3000, clump=0.5)
+    for s in (-1, 1):
+        add_fur(sph((s * 0.3, -0.62, 1.93), 0.3, HAIR_BLACK, scale=(1.3, 0.7, 0.45), rot=(0, D(-14 * s), 0)), 0.05, HAIR_BLACK, count=500, clump=0.6)
+        p = on_ell(hc, R, s * 0.33, 1.45, 0.06)
+        box(p - Vector((0, 0.02, 0)), (0.46, 0.07, 0.33), frame, bevel=0.1)
+        box(p - Vector((0, 0.06, 0)), (0.4, 0.04, 0.27), lens, bevel=0.09)
+        tube([tuple(p + Vector((s * 0.25, 0.05, 0.08))), (s * 0.88, 0.0, 1.5)], frame, 0.025)
+        sph(on_ell(hc, R, s * 0.55, 1.08, -0.02), 0.17, CHEEK, scale=(1, 0.35, 0.75))
+    tube([tuple(on_ell(hc, R, -0.1, 1.5, 0.12)), tuple(on_ell(hc, R, 0.1, 1.5, 0.12))], frame, 0.03)
+    sph(on_ell(hc, R, 0, 1.0, -0.02) + Vector((0, 0.1, -0.12)), 0.1, SKIN_TAN)
+    open_mouth(on_ell(hc, R, 0, 0.97, -0.02) + Vector((0, 0.08, 0)), 0.3, scale=(1.4, 0.5, 0.58), smile_teeth=True, tongue=False)
+
+
+@character('shaka', dist=5.6, tz=1.35)
+def build_shaka():
+    camo = camo_mat()
+    sph((0, 0.2, -0.95), 1.1, camo, scale=(1.5, 1.1, 1.3))
+    hc, R = (0, 0, 1.3), (1.05, 0.98, 1.0)
+    human_head(hc, R, SKIN_TAN, nose=0.14)
+    for s in (-1, 1):
+        sph((s * 0.48, -0.42, 0.97), 0.4, SKIN_TAN)
+    hair_cap(hc, R, HAIR_BLACK, hairline=42, grow=1.03, fur=0.13, fur_count=2500, clump=0.85)
+    for s in (-1, 1):
+        happy_eye(on_ell(hc, R, s * 0.36, 1.42, -0.02), 0.15, SKIN_TAN)
+        tube([tuple(on_ell(hc, R, s * x, z, 0.02)) for x, z in ((0.2, 1.66), (0.38, 1.69), (0.55, 1.64))], HAIR_BLACK, 0.035)
+        sph(on_ell(hc, R, s * 0.6, 1.08, -0.02), 0.18, CHEEK, scale=(1, 0.35, 0.75))
+    open_mouth(on_ell(hc, R, 0.04, 0.97, -0.02) + Vector((0, 0.08, 0)), 0.24, scale=(1.35, 0.45, 0.42), rot=(0, D(-6), 0), smile_teeth=True, tongue=False)
+    tube([(1.25, 0.1, -0.35), (1.55, -0.3, -0.1), (1.2, -0.8, 0.35)], camo, 0.3, [1, 0.85, 0.6])
+    tube([(1.43, -0.42, -0.05), (1.2, -0.8, 0.35)], SKIN_TAN, 0.2, [1, 0.9])
+    hp = Vector((1.1, -0.9, 0.45))
+    sph(hp, 0.22, SKIN_TAN, scale=(0.9, 0.6, 1.0))
+    sph(hp + Vector((-0.24, -0.02, 0.24)), 0.085, SKIN_TAN, scale=(1, 1, 2.6), rot=(0, D(-48), 0))   # thumb out
+    sph(hp + Vector((0.26, -0.02, -0.2)), 0.075, SKIN_TAN, scale=(1, 1, 2.6), rot=(0, D(-48), 0))   # pinky out
+    for k in range(3):
+        sph(hp + Vector((0.06 * k - 0.02, -0.14, 0.02 - 0.07 * k)), 0.07, SKIN_TAN)
+
 
 # ---------------------------------------------------------------- scene setup
 
